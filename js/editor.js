@@ -3,6 +3,7 @@ import { t } from './i18n.js';
 import { db, uid, files, askPersist, storageInfo } from './store.js';
 import { importFile, forgetURL } from './media.js';
 import * as TL from './timeline.js';
+import { migrateEpisode, mainClips, withMainClips } from './schema.js';
 import { Player } from './player.js';
 import { exportTimeline } from './exporter.js';
 import { esc, icon, ICON_PLAY, ICON_PAUSE, toast, sheet, confirmDialog, choiceGroup, aspectChoices, wireChoices, groupValue, fmtBytes, showHelp, setBusy } from './ui.js';
@@ -27,8 +28,15 @@ export class Editor {
     this.series = await db.get('series', this.ep.seriesId);
     const media = await db.byIndex('media', 'episodeId', this.epId);
     this.media = Object.fromEntries(media.map(m => [m.id, m]));
-    this.clips = (this.ep.timeline?.clips || []).filter(c => this.media[c.mediaId]);
+    // Older projects (Stage 1) are upgraded to timeline version 2 when opened.
+    // The upgrade keeps every clip and a backup of the old timeline (see schema.js).
+    const mig = migrateEpisode(this.ep);
+    this.readOnly = mig.tooNew;
+    if (mig.changed) await db.put('episodes', this.ep);
+    this.clips = this.readOnly ? (this.ep.timeline?.clips || []) : mainClips(this.ep.timeline);
+    this.clips = this.clips.filter(c => this.media[c.mediaId]);
     this.build();
+    if (this.readOnly) toast(t('tooNewProject'), 8000);
   }
 
   // ---------- layout ----------
@@ -459,7 +467,9 @@ export class Editor {
   async saveNow() {
     clearTimeout(this._saveT);
     const ep = this.ep;
-    ep.timeline = { clips: this.clips };
+    // Made by a newer version of the app: never overwrite it.
+    if (this.readOnly) return;
+    ep.timeline = withMainClips(ep.timeline, this.clips);
     ep.duration = TL.totalDuration(this.clips);
     const first = this.clips[0] && this.media[this.clips[0].mediaId];
     ep.thumb = first?.thumbs?.find(Boolean) || null;

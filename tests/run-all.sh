@@ -19,4 +19,6 @@ run "Step 1 reliability" node step1.js
 run "preview / cancel / late video / offline" node review.js
 run "back button during export" node nav.js
 run "left-behind files cleanup" node orphan.js
+run "Stage 1 project upgrade (data)" node upgrade.js
+run "app update (service worker)" node sw-update.js
 exit $fail

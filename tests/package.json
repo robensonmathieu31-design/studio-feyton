@@ -12,6 +12,8 @@
     "test:review": "node review.js",
     "test:nav": "node nav.js",
     "test:orphan": "node orphan.js",
+    "test:upgrade": "node upgrade.js",
+    "test:sw-update": "node sw-update.js",
     "test:all": "bash run-all.sh",
     "test:long": "node long.js"
   },

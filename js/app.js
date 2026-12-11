@@ -4,6 +4,7 @@ import { db, uid, deleteEpisode, deleteSeries, storageInfo, storageBreakdown, as
 import { esc, icon, LOGO, toast, sheet, confirmDialog, formDialog, closeAllSheets, fmtBytes, showHelp, getBusy } from './ui.js';
 import { fmtTime } from './timeline.js';
 import { Editor, removeExport } from './editor.js';
+import { emptyTimeline } from './schema.js';
 import { checkSupport } from './exporter.js';
 
 const $app = document.getElementById('app');
@@ -173,7 +174,7 @@ async function renderSeries(id) {
       { name: 'aspect', type: 'aspect', value: '16:9' }] });
     if (!v) return;
     const ep = { id: uid(), seriesId: id, season: v.season, number: v.number, title: v.title, aspect: v.aspect, fit: 'contain',
-      timeline: { clips: [] }, duration: 0, createdAt: Date.now(), updatedAt: Date.now() };
+      timeline: emptyTimeline(), duration: 0, createdAt: Date.now(), updatedAt: Date.now() };
     await db.put('episodes', ep);
     s.updatedAt = Date.now(); await db.put('series', s);
     go('#/ep/' + ep.id);
