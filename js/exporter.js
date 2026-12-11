@@ -10,10 +10,34 @@ import {
 } from 'mediabunny';
 import { layout, totalDuration } from './timeline.js';
 import { files, FileWriter } from './store.js';
+import { audioState, fillAudio } from './audio-fill.js';
 
 const FPS = 30;
 const SR = 48000; // output audio sample rate
 const CHUNK = 1;  // seconds processed per step (keeps audio and video interleaved)
+const MAX_RETRIES = 2; // new tries with safer settings when the encoder fails mid-export
+
+// Give the screen a moment to update and react to taps (Cancel button).
+// MessageChannel is used instead of setTimeout because Chrome slows timers down
+// to once per second (or less) when the app is in the background.
+const yieldChannel = new MessageChannel();
+const yieldQueue = [];
+yieldChannel.port1.onmessage = () => yieldQueue.shift()?.();
+export function yieldToUI() {
+  return new Promise(r => { yieldQueue.push(r); yieldChannel.port2.postMessage(0); });
+}
+
+// True when the error came from the video/audio encoder (and not from Cancel,
+// full storage or a damaged source video). Only these are worth a new try.
+export function isEncoderFailure(e) {
+  return !!(e && e.sfEncoder && e.name !== 'AbortError' && e.name !== 'QuotaExceededError');
+}
+async function enc(promise) {
+  try { return await promise; } catch (e) {
+    try { e.sfEncoder = true; } catch {}
+    throw e;
+  }
+}
 
 export function exportSize(aspect, quality) {
   const long = quality === 1080 ? 1920 : 1280;
@@ -26,22 +50,23 @@ export async function checkSupport() {
     && !!(navigator.storage && navigator.storage.getDirectory);
 }
 
-// Pick the best codec this phone can encode. H.264 (avc) is the most compatible.
-async function pickVideo(aspect, quality) {
+// All video settings this phone says it can encode, best first.
+// H.264 (avc) is the most compatible, so it comes first, even at a lower size.
+async function videoCandidates(aspect, quality) {
   const tries = [];
   for (const q of quality === 1080 ? [1080, 720] : [720]) {
     for (const codec of ['avc', 'hevc', 'vp9', 'av1']) tries.push({ q, codec });
   }
-  // Prefer avc at a lower size over a less compatible codec at the higher size.
   tries.sort((a, b) => (a.codec === 'avc' ? 0 : 1) - (b.codec === 'avc' ? 0 : 1));
+  const ok = [];
   for (const tr of tries) {
     const size = exportSize(aspect, tr.q);
     const bitrate = videoBitrate(tr.q);
     try {
-      if (await canEncodeVideo(tr.codec, { ...size, bitrate })) return { ...tr, ...size, bitrate };
+      if (await canEncodeVideo(tr.codec, { ...size, bitrate })) ok.push({ ...tr, ...size, bitrate });
     } catch {}
   }
-  return null;
+  return ok;
 }
 
 function videoBitrate(q) { return q === 1080 ? 8_000_000 : 4_000_000; }
@@ -59,18 +84,42 @@ async function pickAudio() {
 }
 
 /**
- * opts: { aspect, quality, fit, exportId, mediaMap, onProgress(p, etaSec), signal }
- * returns { file, codec, audioCodec, width, height, downgraded }
+ * opts: { aspect, quality, fit, exportId, mediaMap, onProgress(p, etaSec), onRetry(info), signal }
+ * returns { file, codec, audioCodec, width, height, downgraded, retries }
+ *
+ * If the encoder fails in the middle (some phones say they support a size and
+ * then fail), the export starts again automatically with safer settings
+ * (720p first), up to MAX_RETRIES times.
  */
 export async function exportTimeline(clips, opts) {
-  const { aspect, quality, fit, exportId, mediaMap, onProgress, signal } = opts;
+  const { aspect, quality } = opts;
   const total = totalDuration(clips);
   if (!clips.length || total <= 0) throw new Error('empty');
 
-  const v = await pickVideo(aspect, quality);
-  if (!v) throw new Error('no-video-encoder');
+  let cands = await videoCandidates(aspect, quality);
+  if (!cands.length) throw new Error('no-video-encoder');
   const audioCodec = await pickAudio();
   if (!audioCodec) throw new Error('no-audio-encoder');
+
+  for (let attempt = 0; ; attempt++) {
+    const v = cands[0];
+    try {
+      const r = await exportOnce(clips, opts, v, audioCodec);
+      return { ...r, downgraded: v.q !== quality, retries: attempt };
+    } catch (e) {
+      if (!isEncoderFailure(e) || attempt >= MAX_RETRIES) throw e;
+      console.warn('encoder failed, trying safer settings', v.codec, v.q, e);
+      // Next try: never a bigger size than the one that failed.
+      cands = cands.slice(1).filter(c => c.q <= v.q);
+      if (!cands.length) throw e;
+      opts.onRetry && opts.onRetry({ attempt: attempt + 1, codec: cands[0].codec, quality: cands[0].q });
+    }
+  }
+}
+
+async function exportOnce(clips, opts, v, audioCodec) {
+  const { fit, exportId, mediaMap, onProgress, signal } = opts;
+  const total = totalDuration(clips);
   const { width: W, height: H } = v;
 
   const canvas = new OffscreenCanvas(W, H);
@@ -91,7 +140,7 @@ export async function exportTimeline(clips, opts) {
     buf.copyToChannel(outL.subarray(0, outPos), 0);
     buf.copyToChannel(outR.subarray(0, outPos), 1);
     outPos = 0;
-    await audioSource.add(buf);
+    await enc(audioSource.add(buf));
   };
   // Writes one stereo sample. Returns a promise only when a buffer is sent to the encoder.
   const pushSample = (l, r) => {
@@ -113,7 +162,7 @@ export async function exportTimeline(clips, opts) {
     output.addVideoTrack(videoSource, { frameRate: FPS, maximumPacketCount: Math.ceil(totalFrames * 1.05) + 120 });
     audioSource = new AudioBufferSource({ codec: audioCodec, bitrate: audioCodec === 'aac' ? 160_000 : 128_000 });
     output.addAudioTrack(audioSource, { maximumPacketCount: Math.ceil((total * SR) / 480 * 1.3) + 500 });
-    await output.start();
+    await enc(output.start());
 
     for (const { clip, start, end } of layout(clips)) {
       checkAbort();
@@ -134,7 +183,7 @@ export async function exportTimeline(clips, opts) {
 
         // Audio: decode source buffers, cut to [in, out], convert to 48 kHz stereo.
         const aEndTarget = Math.round(end * SR);
-        const aState = { iter: at ? new AudioBufferSink(at).buffers(clip.in, clip.out) : null, pending: [new Float32Array(0), new Float32Array(0)], pendLen: 0, pos: 0, rate: SR, expectT: clip.in, done: !at };
+        const aState = audioState(at ? new AudioBufferSink(at).buffers(clip.in, clip.out) : null, clip.in);
         // Make sure the clip's audio starts exactly where its video starts.
         const aStartTarget = Math.round(start * SR);
         while (samplesWritten < aStartTarget) { const p = pushSample(0, 0); if (p) await p; }
@@ -146,7 +195,7 @@ export async function exportTimeline(clips, opts) {
 
           // --- audio up to ce ---
           const aTarget = isLast ? aEndTarget : Math.round(ce * SR);
-          await fillAudio(aState, clip, start, aTarget, pushSample, () => samplesWritten);
+          await fillAudio(aState, clip, aTarget, pushSample, () => samplesWritten);
           while (samplesWritten < aTarget) { const p = pushSample(0, 0); if (p) await p; } // silence if no/short audio
 
           // --- video up to ce ---
@@ -156,11 +205,11 @@ export async function exportTimeline(clips, opts) {
             const wc = r.done ? null : r.value;
             if (wc) ctx.drawImage(wc.canvas, 0, 0, W, H);
             else if (frameIdx === fStart) { ctx.fillStyle = '#000'; ctx.fillRect(0, 0, W, H); }
-            await videoSource.add(frameIdx / FPS, 1 / FPS);
+            await enc(videoSource.add(frameIdx / FPS, 1 / FPS));
             frameIdx++;
           }
           // Let the screen breathe: update progress, react to the Cancel button.
-          await new Promise(r => setTimeout(r, 0));
+          await yieldToUI();
           const p = frameIdx / totalFrames;
           const el = (performance.now() - t0) / 1000;
           onProgress && onProgress(p, p > 0.02 ? el / p - el : null);
@@ -173,7 +222,7 @@ export async function exportTimeline(clips, opts) {
       }
     }
     await flushAudio();
-    await output.finalize();
+    await enc(output.finalize());
     await writer.close();
   } catch (e) {
     try { await output?.cancel(); } catch {}
@@ -183,51 +232,5 @@ export async function exportTimeline(clips, opts) {
   }
 
   const file = await files.get('exports', exportId + '.mp4');
-  return { file, codec: v.codec, audioCodec, width: W, height: H, downgraded: v.q !== quality };
-}
-
-// Pull decoded audio and write resampled stereo samples until `target` total samples.
-async function fillAudio(st, clip, start, target, push, written) {
-  while (written() < target) {
-    // Resample what we have (linear interpolation; ratio = source rate / 48000)
-    const ratio = st.rate / SR;
-    const [L, R] = st.pending;
-    while (written() < target && st.pos + 1 < st.pendLen) {
-      const i = Math.floor(st.pos), f = st.pos - i;
-      const l = L[i] + (L[i + 1] - L[i]) * f;
-      const r = R[i] + (R[i + 1] - R[i]) * f;
-      const p = push(l, r);
-      if (p) await p;
-      st.pos += ratio;
-    }
-    if (written() >= target) break;
-    if (st.done) break;
-    // Need more source audio.
-    const r = await st.iter.next();
-    if (r.done) { st.done = true; break; }
-    const { buffer, timestamp } = r.value;
-    st.rate = buffer.sampleRate;
-    const sr = buffer.sampleRate;
-    const s0 = Math.max(0, Math.round((clip.in - timestamp) * sr));
-    const s1 = Math.min(buffer.length, Math.round((clip.out - timestamp) * sr));
-    if (s1 <= s0) continue;
-    const c0 = buffer.getChannelData(0);
-    const c1 = buffer.numberOfChannels > 1 ? buffer.getChannelData(1) : c0;
-    // If the source audio has a hole (or starts late), fill it with silence to stay in sync.
-    const bufT = timestamp + s0 / sr;
-    const gap = Math.max(0, Math.round((bufT - st.expectT) * sr));
-    const fillGap = gap > sr * 0.01 ? gap : 0;
-    st.expectT = timestamp + s1 / sr;
-    // Drop consumed samples, keep the rest (incl. the last one, for interpolation).
-    const drop = Math.max(0, Math.min(L.length, Math.floor(st.pos)));
-    const keepL = L.subarray(drop), keepR = R.subarray(drop);
-    st.pos -= drop;
-    const n = keepL.length + fillGap + (s1 - s0);
-    const nL = new Float32Array(n), nR = new Float32Array(n);
-    nL.set(keepL); nR.set(keepR);
-    nL.set(c0.subarray(s0, s1), keepL.length + fillGap);
-    nR.set(c1.subarray(s0, s1), keepR.length + fillGap);
-    st.pending = [nL, nR];
-    st.pendLen = nL.length;
-  }
+  return { file, codec: v.codec, audioCodec, width: W, height: H };
 }

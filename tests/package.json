@@ -1,0 +1,19 @@
+{
+  "name": "studio-feyton-tests",
+  "private": true,
+  "description": "Automated tests for STUDIO FEYTON (unit tests: Node; browser tests: Playwright + Chromium).",
+  "scripts": {
+    "media": "bash make-test-media.sh",
+    "media:long": "bash make-test-media.sh --long",
+    "unit": "node --test unit/*.test.mjs",
+    "codecs": "node codecs.js",
+    "test": "node e2e.js",
+    "test:step1": "node step1.js",
+    "test:review": "node review.js",
+    "test:nav": "node nav.js",
+    "test:orphan": "node orphan.js",
+    "test:all": "bash run-all.sh",
+    "test:long": "node long.js"
+  },
+  "devDependencies": { "playwright": "^1.50.0" }
+}

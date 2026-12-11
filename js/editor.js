@@ -605,7 +605,14 @@ export class Editor {
         const unbusy = setBusy({ message: t('busyExport'), cancelLabel: t('stopExport'), cancel: () => ctrl.abort() });
         // The screen lock is released by Android whenever the app is hidden; ask again when it is visible.
         let lock = await wakeLock();
-        const relock = async () => { if (document.visibilityState === 'visible') { lock?.release?.().catch(() => {}); lock = await wakeLock(); } };
+        // Leaving the app can slow down or stop the export: tell the user when they come back.
+        let hiddenAt = 0;
+        const relock = async () => {
+          if (document.visibilityState === 'hidden') { hiddenAt = Date.now(); return; }
+          if (hiddenAt && Date.now() - hiddenAt > 3000) toast(t('exportWasHidden'), 6000);
+          hiddenAt = 0;
+          lock?.release?.().catch(() => {}); lock = await wakeLock();
+        };
         document.addEventListener('visibilitychange', relock);
         const id = uid();
         try {
@@ -616,12 +623,16 @@ export class Editor {
               $('bar').style.width = (p * 100) + '%';
               $('eta').textContent = eta != null ? `${t('timeLeft')}: ~${TL.fmtTime(eta)}` : t('exporting');
             },
+            onRetry: ({ quality: q }) => {
+              $('pct').textContent = '0%'; $('bar').style.width = '0%';
+              $('eta').textContent = t('exportRetry', { q });
+            },
           });
           const rec = { id, episodeId: this.ep.id, name: this.fileName(aspect), aspect, width: r.width, height: r.height, codec: r.codec + '/' + r.audioCodec,
             size: r.file.size, duration: TL.totalDuration(this.clips), createdAt: Date.now() };
           await db.put('exports', rec);
           s.close();
-          this.exportDone(rec, r.downgraded);
+          this.exportDone(rec, r.downgraded, r.retries ? Math.min(r.width, r.height) : 0);
         } catch (err) {
           if (err.name !== 'AbortError') console.error(err);
           s.locked = false;
@@ -632,42 +643,54 @@ export class Editor {
           lock?.release?.().catch(() => {});
           unbusy();
         }
-      } else if (b.dataset.dl) { downloadExport(await db.get('exports', b.dataset.dl)); }
+      } else if (b.dataset.dl) { await downloadExport(await db.get('exports', b.dataset.dl)); b.closest('.li')?.querySelector('[data-x=dlmark]')?.removeAttribute('hidden'); }
       else if (b.dataset.sh) { shareExport(await db.get('exports', b.dataset.sh)); }
       else if (b.dataset.watch) { watchExport(b.dataset.watch); }
       else if (b.dataset.rmx) {
-        await files.remove('exports', b.dataset.rmx + '.mp4');
-        await db.del('exports', b.dataset.rmx);
+        await removeExport(b.dataset.rmx);
         b.closest('.li').remove();
       }
     });
   }
 
   exportRow(x) {
-    return `<div class="li"><div class="meta"><b>${esc(x.name)}</b>${x.width}×${x.height} · ${TL.fmtTime(x.duration)} · ${fmtBytes(x.size)}</div>
+    return `<div class="li"><div class="meta"><b>${esc(x.name)}</b>${x.width}×${x.height} · ${TL.fmtTime(x.duration)} · ${fmtBytes(x.size)}<span data-x="dlmark" class="ok-mark"${x.downloadedAt ? '' : ' hidden'}> · ✓ ${esc(t('downloaded'))}</span></div>
       <button class="icon-btn" data-watch="${x.id}" aria-label="${esc(t('watch'))}">${icon('watch')}</button>
       <button class="icon-btn" data-dl="${x.id}" aria-label="${esc(t('download'))}">${icon('download')}</button>
       <button class="icon-btn" data-rmx="${x.id}" aria-label="${esc(t('delete'))}">${icon('trash')}</button></div>`;
   }
 
-  exportDone(rec, downgraded) {
+  exportDone(rec, downgraded, retriedAt = 0) {
     const canShare = !!navigator.canShare;
     const s = sheet(`<h2>✓ ${esc(t('exportDone'))}</h2>
       <p><b>${esc(rec.name)}</b><br><span class="muted">${rec.width}×${rec.height} · ${TL.fmtTime(rec.duration)} · ${fmtBytes(rec.size)} · ${esc(t('codecNote'))}: ${esc(rec.codec)}</span></p>
-      ${downgraded ? `<p class="warn">${esc(t('lowerQualityUsed'))}</p>` : ''}
+      ${retriedAt ? `<p class="warn">${esc(t('retriedNote', { q: retriedAt }))}</p>` : downgraded ? `<p class="warn">${esc(t('lowerQualityUsed'))}</p>` : ''}
       <div class="list">
         <button class="btn primary block" data-a="dl">${icon('download')}${esc(t('download'))}</button>
         ${canShare ? `<button class="btn block" data-a="sh">${icon('share')}${esc(t('share'))}</button>` : ''}
         <button class="btn block" data-a="watch">${icon('watch')}${esc(t('watch'))}</button>
         <button class="btn block" data-a="close">${esc(t('close'))}</button>
       </div>
-      <p class="muted" style="margin-top:12px">${esc(t('downloadHint'))}</p>`);
-    s.el.addEventListener('click', (e) => {
+      <p class="muted" style="margin-top:12px">${esc(t('downloadHint'))}</p>
+      <div data-x="free" hidden>
+        <p class="muted">${esc(t('freeCopyHint', { size: fmtBytes(rec.size) }))}</p>
+        <button class="btn block" data-a="free">${icon('trash')}${esc(t('freeCopy'))}</button>
+      </div>`);
+    // After a download or share, offer to remove the app's own copy (it can be large).
+    // Never automatic: the phone may still be copying the file to Downloads.
+    const offerFree = () => { s.el.querySelector('[data-x=free]').hidden = false; };
+    s.el.addEventListener('click', async (e) => {
       const a = e.target.closest('[data-a]')?.dataset.a;
-      if (a === 'dl') downloadExport(rec);
-      else if (a === 'sh') shareExport(rec);
+      if (a === 'dl') { if (await downloadExport(rec)) offerFree(); }
+      else if (a === 'sh') { if (await shareExport(rec)) offerFree(); }
       else if (a === 'watch') watchExport(rec.id);
       else if (a === 'close') s.close();
+      else if (a === 'free') {
+        if (!(await confirmDialog(t('freeCopyConfirm'), t('freeCopy')))) return;
+        await removeExport(rec.id);
+        toast(`${t('freed')}: ${fmtBytes(rec.size)}`);
+        s.close();
+      }
     });
   }
 }
@@ -676,23 +699,37 @@ async function wakeLock() {
   try { return await navigator.wakeLock?.request('screen'); } catch { return null; }
 }
 
+// Remembers that an exported video was downloaded or shared (used by "free space").
+async function markDownloaded(rec) {
+  try { const cur = await db.get('exports', rec.id); if (cur) { cur.downloadedAt = Date.now(); await db.put('exports', cur); } } catch {}
+}
+
+export async function removeExport(id) {
+  await files.remove('exports', id + '.mp4');
+  await db.del('exports', id);
+}
+
+// Returns true when the download was started.
 async function downloadExport(rec) {
-  const f = await files.get('exports', rec.id + '.mp4');
+  let f;
+  try { f = await files.get('exports', rec.id + '.mp4'); } catch { toast(t('exportFailed')); return false; }
   const url = URL.createObjectURL(f);
   const a = document.createElement('a');
   a.href = url; a.download = rec.name;
   document.body.appendChild(a); a.click();
   setTimeout(() => { URL.revokeObjectURL(url); a.remove(); }, 120000);
   toast(t('downloadHint'), 5000);
+  await markDownloaded(rec);
+  return true;
 }
 
 async function shareExport(rec) {
   try {
     const f = await files.get('exports', rec.id + '.mp4');
     const file = new File([f], rec.name, { type: 'video/mp4' });
-    if (navigator.canShare && navigator.canShare({ files: [file] })) await navigator.share({ files: [file], title: rec.name });
-    else downloadExport(rec);
-  } catch (e) { if (e.name !== 'AbortError') toast(String(e.message || e)); }
+    if (navigator.canShare && navigator.canShare({ files: [file] })) { await navigator.share({ files: [file], title: rec.name }); await markDownloaded(rec); return true; }
+    return await downloadExport(rec);
+  } catch (e) { if (e.name !== 'AbortError') toast(String(e.message || e)); return false; }
 }
 
 async function watchExport(id) {

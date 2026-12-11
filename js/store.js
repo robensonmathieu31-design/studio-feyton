@@ -154,6 +154,15 @@ export async function askPersist() {
   return false;
 }
 
+// How the app's space is used, for the storage screen.
+export async function storageBreakdown() {
+  const [media, exps, info] = await Promise.all([db.all('media'), db.all('exports'), storageInfo()]);
+  const sum = (a) => a.reduce((n, x) => n + (x.size || 0), 0);
+  const downloaded = exps.filter(x => x.downloadedAt);
+  return { ...info, mediaBytes: sum(media), mediaCount: media.length, exportBytes: sum(exps), exportCount: exps.length,
+    downloadedBytes: sum(downloaded), downloadedIds: downloaded.map(x => x.id) };
+}
+
 // Files left behind when the app was closed or killed during an import or export
 // (the file is written first, its database record only at the end). They are
 // invisible in the app, so remove them. Only files untouched for `minAgeMs` are

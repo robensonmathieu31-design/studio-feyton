@@ -1,9 +1,9 @@
 // STUDIO FEYTON — app start, screens for the library (series → episodes), and routing.
 import { t, getLang, setLang } from './i18n.js';
-import { db, uid, deleteEpisode, deleteSeries, storageInfo, cleanupOrphans } from './store.js';
+import { db, uid, deleteEpisode, deleteSeries, storageInfo, storageBreakdown, askPersist, cleanupOrphans } from './store.js';
 import { esc, icon, LOGO, toast, sheet, confirmDialog, formDialog, closeAllSheets, fmtBytes, showHelp, getBusy } from './ui.js';
 import { fmtTime } from './timeline.js';
-import { Editor } from './editor.js';
+import { Editor, removeExport } from './editor.js';
 import { checkSupport } from './exporter.js';
 
 const $app = document.getElementById('app');
@@ -88,12 +88,14 @@ async function renderHome() {
     ${standalone ? '' : `<div class="install">${icon('download').replace('<svg', '<svg style="width:28px;height:28px;flex:none;stroke:#5b80ff;fill:none;stroke-width:2"')}
       <div style="flex:1"><b style="color:#fff">${esc(t('installTitle'))}</b><br>${esc(t('installHint'))}</div>
       ${deferredInstall ? `<button class="btn blue small" data-act="install">${esc(t('install'))}</button>` : ''}</div>`}
-    <div class="storage">${esc(t('storage'))}: ${fmtBytes(st.usage)}${st.quota ? ' / ' + fmtBytes(st.quota) : ''}</div>
+    <button class="storage" data-act="storage">${esc(t('storage'))}: ${fmtBytes(st.usage)}${st.quota ? ' / ' + fmtBytes(st.quota) : ''}
+      <span class="${st.persisted ? 'ok-mark' : 'warn-mark'}">${st.persisted ? '✓' : '⚠'} ${esc(t(st.persisted ? 'persistOn' : 'persistOff'))}</span></button>
   </main>
   <button class="fab" data-act="new">${icon('plus')}${esc(t('newSeries'))}</button>`;
 
   wireLang($app);
   $app.querySelector('[data-act=help]').onclick = showHelp;
+  $app.querySelector('[data-act=storage]').onclick = openStorage;
   $app.querySelectorAll('[data-series]').forEach(b => b.onclick = () => go('#/series/' + b.dataset.series));
   const inst = $app.querySelector('[data-act=install]');
   if (inst) inst.onclick = async () => { deferredInstall.prompt(); await deferredInstall.userChoice; deferredInstall = null; route(); };
@@ -199,3 +201,34 @@ if ('serviceWorker' in navigator && (location.protocol === 'https:' || location.
 route();
 // Free space taken by unfinished imports/exports from an earlier session.
 setTimeout(() => cleanupOrphans(), 3000);
+
+// ---------- Storage screen: what uses space, protection, free space ----------
+async function openStorage() {
+  const b = await storageBreakdown();
+  const s = sheet(`<h2>${esc(t('storageTitle'))}</h2>
+    <div class="list">
+      <div class="li"><div class="meta"><b>${esc(t('storageMedia'))}</b>${b.mediaCount} · ${fmtBytes(b.mediaBytes)}</div></div>
+      <div class="li"><div class="meta"><b>${esc(t('storageExports'))}</b>${b.exportCount} · ${fmtBytes(b.exportBytes)}</div></div>
+      ${b.quota ? `<div class="li"><div class="meta"><b>${esc(t('storageFree'))}</b>${fmtBytes(Math.max(0, b.quota - b.usage))}</div></div>` : ''}
+    </div>
+    <p class="${b.persisted ? 'muted' : 'warn'}" data-x="persist">${esc(t(b.persisted ? 'persistOn' : 'persistOff'))}</p>
+    <div class="list">
+      ${b.persisted ? '' : `<button class="btn blue block" data-a="persist">${esc(t('persistAsk'))}</button>`}
+      <button class="btn block" data-a="free" ${b.downloadedIds.length ? '' : 'disabled'}>${icon('trash')}${esc(t('removeDownloaded'))}${b.downloadedIds.length ? ` (${fmtBytes(b.downloadedBytes)})` : ''}</button>
+      <button class="btn block" data-a="close">${esc(t('close'))}</button>
+    </div>`);
+  s.el.addEventListener('click', async (e) => {
+    const a = e.target.closest('[data-a]')?.dataset.a;
+    if (a === 'close') s.close();
+    else if (a === 'persist') {
+      if (await askPersist()) { s.close(); route(); }
+      else toast(t('persistAskFail'), 6000);
+    } else if (a === 'free') {
+      if (!b.downloadedIds.length) return toast(t('nothingToFree'));
+      if (!(await confirmDialog(t('removeDownloadedConfirm', { n: b.downloadedIds.length, size: fmtBytes(b.downloadedBytes) }), t('delete')))) return;
+      for (const id of b.downloadedIds) await removeExport(id);
+      toast(`${t('freed')}: ${fmtBytes(b.downloadedBytes)}`);
+      s.close(); route();
+    }
+  });
+}

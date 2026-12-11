@@ -117,6 +117,25 @@ const dict = {
     language: 'Lang',
     selected: 'Chwazi',
     trimHint: 'Rale manch wouj yo pou taye',
+    exportRetry: 'Telefòn nan te gen yon pwoblèm ak gwosè sa a. N ap rekòmanse an {q}p…',
+    exportWasHidden: 'Ou te kite aplikasyon an: ekspòtasyon an ka te ralanti oswa kanpe. Rete sou ekran sa a jiskaske li fini.',
+    retriedNote: 'Te gen yon pwoblèm pandan ekspòtasyon an; nou refè l an {q}p.',
+    freeCopyHint: 'Lè videyo a parèt nan Telechajman oswa Galri ou, ou ka efase kopi ki nan aplikasyon an pou libere {size}.',
+    freeCopy: 'Efase kopi aplikasyon an',
+    freeCopyConfirm: 'Asire w videyo a byen parèt nan Telechajman oswa Galri ou anvan. Efase kopi aplikasyon an?',
+    freed: 'Plas libere',
+    downloaded: 'Telechaje',
+    storageTitle: 'Plas sou telefòn nan',
+    storageMedia: 'Videyo enpòte',
+    storageExports: 'Videyo ekspòte',
+    storageFree: 'Plas ki rete pou aplikasyon an',
+    persistOn: 'Done yo pwoteje: navigatè a p ap efase yo poukont li.',
+    persistOff: 'Done yo pa pwoteje: navigatè a ka efase yo si telefòn nan manke plas.',
+    persistAsk: 'Pwoteje done yo',
+    persistAskFail: 'Chrome pa aksepte kounye a. Enstale aplikasyon an sou ekran akèy la epi eseye ankò.',
+    removeDownloaded: 'Efase kopi tout videyo ki deja telechaje',
+    removeDownloadedConfirm: 'Sa ap efase videyo ekspòte ou te deja telechaje yo nan aplikasyon an ({n} videyo, {size}). Asire w yo nan Telechajman oswa Galri ou. Kontinye?',
+    nothingToFree: 'Pa gen videyo telechaje pou efase.',
     persistWarn: 'Atansyon: navigatè a ka efase done yo si telefòn nan manke plas. Ekspòte travay ou souvan.',
   },
   fr: {
@@ -234,6 +253,25 @@ const dict = {
     language: 'Langue',
     selected: 'Sélectionné',
     trimHint: 'Tirez les poignées rouges pour rogner',
+    exportRetry: 'Le téléphone a eu un problème avec cette taille. Nouvel essai en {q}p…',
+    exportWasHidden: 'Vous avez quitté l’application : l’exportation a pu ralentir ou s’arrêter. Restez sur cet écran jusqu’à la fin.',
+    retriedNote: 'Un problème est survenu pendant l’exportation ; elle a été refaite en {q}p.',
+    freeCopyHint: 'Quand la vidéo apparaît dans Téléchargements ou la Galerie, vous pouvez supprimer la copie de l’application pour libérer {size}.',
+    freeCopy: 'Supprimer la copie de l’application',
+    freeCopyConfirm: 'Vérifiez d’abord que la vidéo est bien dans Téléchargements ou la Galerie. Supprimer la copie de l’application ?',
+    freed: 'Espace libéré',
+    downloaded: 'Téléchargée',
+    storageTitle: 'Espace sur le téléphone',
+    storageMedia: 'Vidéos importées',
+    storageExports: 'Vidéos exportées',
+    storageFree: 'Espace restant pour l’application',
+    persistOn: 'Données protégées : le navigateur ne les effacera pas tout seul.',
+    persistOff: 'Données non protégées : le navigateur peut les effacer si le téléphone manque d’espace.',
+    persistAsk: 'Protéger les données',
+    persistAskFail: 'Chrome refuse pour le moment. Installez l’application sur l’écran d’accueil puis réessayez.',
+    removeDownloaded: 'Supprimer la copie de toutes les vidéos déjà téléchargées',
+    removeDownloadedConfirm: 'Cela supprime de l’application les vidéos exportées déjà téléchargées ({n} vidéos, {size}). Vérifiez qu’elles sont dans Téléchargements ou la Galerie. Continuer ?',
+    nothingToFree: 'Aucune vidéo téléchargée à supprimer.',
     persistWarn: 'Attention : le navigateur peut effacer les données si le téléphone manque d’espace. Exportez souvent votre travail.',
   },
 };
@@ -242,9 +280,11 @@ let lang = (() => {
   try { return localStorage.getItem('sf.lang') || 'ht'; } catch { return 'ht'; }
 })();
 
-export function t(key) {
-  const v = dict[lang][key];
-  return v === undefined ? (dict.ht[key] ?? key) : v;
+export function t(key, vars) {
+  let v = dict[lang][key];
+  if (v === undefined) v = dict.ht[key] ?? key;
+  if (vars && typeof v === 'string') v = v.replace(/\{(\w+)\}/g, (m, k) => (k in vars ? vars[k] : m));
+  return v;
 }
 export function getLang() { return lang; }
 export function setLang(l) {

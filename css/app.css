@@ -66,7 +66,10 @@ button:focus-visible,input:focus-visible,select:focus-visible{outline:2px solid 
 .fab{position:fixed;right:16px;bottom:calc(18px + var(--safe-b));display:flex;align-items:center;gap:8px;height:56px;padding:0 22px 0 18px;border-radius:18px;background:var(--red);color:#fff;font-weight:700;box-shadow:0 8px 28px rgba(229,35,61,.4);z-index:5}
 .fab svg{width:24px;height:24px;stroke:#fff;stroke-width:2.4;fill:none;stroke-linecap:round}
 .install{display:flex;gap:12px;align-items:center;background:var(--panel);border:1px dashed var(--blue2);border-radius:16px;padding:12px 14px;margin-top:18px;font-size:14px;color:#c9cede}
-.storage{color:var(--mute);font-size:13px;margin-top:18px;text-align:center}
+.storage{display:block;width:100%;color:var(--mute);font-size:13px;margin-top:18px;text-align:center;padding:10px;border-radius:12px;background:none}
+.storage span{display:block;margin-top:4px}
+.ok-mark{color:#7fe0a0}
+.warn-mark{color:#ffb4bf}
 .warn{background:#3a1218;border:1px solid var(--red);color:#ffd6dc;border-radius:14px;padding:12px 14px;font-size:14px;margin-bottom:14px}
 
 /* ---------- editor ---------- */
