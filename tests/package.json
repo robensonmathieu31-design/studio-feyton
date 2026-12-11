@@ -14,6 +14,7 @@
     "test:orphan": "node orphan.js",
     "test:upgrade": "node upgrade.js",
     "test:sw-update": "node sw-update.js",
+    "test:preview": "node preview-accept.js",
     "test:all": "bash run-all.sh",
     "test:long": "node long.js"
   },
