@@ -154,6 +154,36 @@ export async function askPersist() {
   return false;
 }
 
+// Files left behind when the app was closed or killed during an import or export
+// (the file is written first, its database record only at the end). They are
+// invisible in the app, so remove them. Only files untouched for `minAgeMs` are
+// removed, and a file still open for writing cannot be removed anyway.
+export async function cleanupOrphans(minAgeMs = 10 * 60 * 1000) {
+  const removed = [];
+  try {
+    const root = await navigator.storage.getDirectory();
+    const known = {
+      media: new Set((await db.all('media')).map(m => m.id)),
+      exports: new Set((await db.all('exports')).map(x => x.id + '.mp4')),
+    };
+    for (const folder of ['media', 'exports']) {
+      const d = await root.getDirectoryHandle(folder, { create: true });
+      const names = [];
+      for await (const [name, h] of d.entries()) if (h.kind === 'file' && !known[folder].has(name)) names.push(name);
+      for (const name of names) {
+        try {
+          const f = await (await d.getFileHandle(name)).getFile();
+          if (Date.now() - f.lastModified < minAgeMs) continue;
+          await d.removeEntry(name);
+          removed.push(folder + '/' + name + ' (' + f.size + ' bytes)');
+        } catch {}
+      }
+    }
+  } catch (e) { console.warn('cleanup failed', e); }
+  if (removed.length) console.info('Removed unfinished files:', removed);
+  return removed;
+}
+
 // ---------- High-level helpers ----------
 export async function deleteEpisode(id) {
   const media = await db.byIndex('media', 'episodeId', id);

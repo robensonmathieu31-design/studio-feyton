@@ -76,18 +76,8 @@ export async function exportTimeline(clips, opts) {
   const canvas = new OffscreenCanvas(W, H);
   const ctx = canvas.getContext('2d', { alpha: false });
 
-  const writer = await FileWriter.open('exports', exportId + '.mp4');
   const totalFrames = Math.round(total * FPS);
-
-  const output = new Output({
-    format: new Mp4OutputFormat({ fastStart: 'reserve' }),
-    target: new StreamTarget(writer.stream(), { chunked: true, chunkSize: 4 * 1024 * 1024 }),
-  });
-  const videoSource = new CanvasSource(canvas, { codec: v.codec, bitrate: v.bitrate, keyFrameInterval: 2, latencyMode: 'quality' });
-  output.addVideoTrack(videoSource, { frameRate: FPS, maximumPacketCount: Math.ceil(totalFrames * 1.05) + 120 });
-  const audioSource = new AudioBufferSource({ codec: audioCodec, bitrate: audioCodec === 'aac' ? 160_000 : 128_000 });
-  output.addAudioTrack(audioSource, { maximumPacketCount: Math.ceil((total * SR) / 480 * 1.3) + 500 });
-  await output.start();
+  let writer = null, output = null, videoSource, audioSource;
 
   const t0 = performance.now();
   let frameIdx = 0;
@@ -112,6 +102,19 @@ export async function exportTimeline(clips, opts) {
   const checkAbort = () => { if (signal && signal.aborted) throw new DOMException('canceled', 'AbortError'); };
 
   try {
+    // Set-up is inside try, so a failure here (e.g. the encoder refuses the settings)
+    // also removes the unfinished file and stops the storage worker.
+    writer = await FileWriter.open('exports', exportId + '.mp4');
+    output = new Output({
+      format: new Mp4OutputFormat({ fastStart: 'reserve' }),
+      target: new StreamTarget(writer.stream(), { chunked: true, chunkSize: 4 * 1024 * 1024 }),
+    });
+    videoSource = new CanvasSource(canvas, { codec: v.codec, bitrate: v.bitrate, keyFrameInterval: 2, latencyMode: 'quality' });
+    output.addVideoTrack(videoSource, { frameRate: FPS, maximumPacketCount: Math.ceil(totalFrames * 1.05) + 120 });
+    audioSource = new AudioBufferSource({ codec: audioCodec, bitrate: audioCodec === 'aac' ? 160_000 : 128_000 });
+    output.addAudioTrack(audioSource, { maximumPacketCount: Math.ceil((total * SR) / 480 * 1.3) + 500 });
+    await output.start();
+
     for (const { clip, start, end } of layout(clips)) {
       checkAbort();
       const media = mediaMap[clip.mediaId];
@@ -173,8 +176,8 @@ export async function exportTimeline(clips, opts) {
     await output.finalize();
     await writer.close();
   } catch (e) {
-    try { await output.cancel(); } catch {}
-    await writer.abort();
+    try { await output?.cancel(); } catch {}
+    await writer?.abort();
     await files.remove('exports', exportId + '.mp4');
     throw e;
   }

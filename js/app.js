@@ -1,7 +1,7 @@
 // STUDIO FEYTON — app start, screens for the library (series → episodes), and routing.
 import { t, getLang, setLang } from './i18n.js';
-import { db, uid, deleteEpisode, deleteSeries, storageInfo } from './store.js';
-import { esc, icon, LOGO, toast, sheet, confirmDialog, formDialog, closeAllSheets, fmtBytes, showHelp } from './ui.js';
+import { db, uid, deleteEpisode, deleteSeries, storageInfo, cleanupOrphans } from './store.js';
+import { esc, icon, LOGO, toast, sheet, confirmDialog, formDialog, closeAllSheets, fmtBytes, showHelp, getBusy } from './ui.js';
 import { fmtTime } from './timeline.js';
 import { Editor } from './editor.js';
 import { checkSupport } from './exporter.js';
@@ -28,7 +28,25 @@ async function route() {
     $app.innerHTML = `<div class="boot"><div class="boot-logo">STUDIO <b>FEYTON</b></div><p class="warn">${esc(e.message || e)}</p><a class="btn" href="#/">OK</a></div>`;
   }
 }
-window.addEventListener('hashchange', route);
+// Navigation guard: Android's back button changes the address while an export or
+// import may still be running. Stay on the page and ask first.
+let lastHash = location.hash;
+let restoring = false;
+window.addEventListener('hashchange', async () => {
+  if (restoring) { restoring = false; return; }
+  const busy = getBusy();
+  if (!busy) { lastHash = location.hash; route(); return; }
+  const target = location.hash;
+  restoring = true;
+  location.hash = lastHash; // put the address back, keep the editor open
+  if (!busy.cancel) { toast(busy.message, 4000); return; }
+  if (await confirmDialog(busy.message, busy.cancelLabel)) {
+    busy.cancel();
+    await busy.finished;
+    location.hash = target;
+  }
+});
+window.addEventListener('beforeunload', (e) => { if (getBusy()) { e.preventDefault(); e.returnValue = ''; } });
 export function go(hash) { if (location.hash === hash) route(); else location.hash = hash; }
 
 function langSwitch() {
@@ -179,3 +197,5 @@ if ('serviceWorker' in navigator && (location.protocol === 'https:' || location.
   navigator.serviceWorker.register('sw.js').catch(e => console.warn('sw', e));
 }
 route();
+// Free space taken by unfinished imports/exports from an earlier session.
+setTimeout(() => cleanupOrphans(), 3000);

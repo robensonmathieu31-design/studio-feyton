@@ -5,7 +5,7 @@ import { importFile, forgetURL } from './media.js';
 import * as TL from './timeline.js';
 import { Player } from './player.js';
 import { exportTimeline } from './exporter.js';
-import { esc, icon, ICON_PLAY, ICON_PAUSE, toast, sheet, confirmDialog, choiceGroup, aspectChoices, wireChoices, groupValue, fmtBytes, showHelp } from './ui.js';
+import { esc, icon, ICON_PLAY, ICON_PAUSE, toast, sheet, confirmDialog, choiceGroup, aspectChoices, wireChoices, groupValue, fmtBytes, showHelp, setBusy } from './ui.js';
 
 const TRACK_H = 64;
 const MIN_PPS = 1, MAX_PPS = 300;
@@ -476,6 +476,8 @@ export class Editor {
       <div class="progress"><i data-x="bar"></i></div><p class="muted" data-x="stage"></p>`, { locked: true });
     const $n = s.el.querySelector('[data-x=name]'), $b = s.el.querySelector('[data-x=bar]'), $s = s.el.querySelector('[data-x=stage]');
     const added = [];
+    const unbusy = setBusy({ message: t('busyImport') });
+    try {
     for (let i = 0; i < list.length; i++) {
       const f = list[i];
       $n.textContent = `${i + 1}/${list.length} · ${f.name} (${fmtBytes(f.size)})`;
@@ -492,6 +494,7 @@ export class Editor {
         toast(`${f.name}: ${msg}`, 6000);
       }
     }
+    } finally { unbusy(); }
     s.close();
     if (!added.length) return;
     const startAt = TL.totalDuration(this.clips);
@@ -599,7 +602,11 @@ export class Editor {
         }
         $('form').hidden = true; $('run').hidden = false; s.locked = true;
         ctrl = new AbortController();
-        const lock = await wakeLock();
+        const unbusy = setBusy({ message: t('busyExport'), cancelLabel: t('stopExport'), cancel: () => ctrl.abort() });
+        // The screen lock is released by Android whenever the app is hidden; ask again when it is visible.
+        let lock = await wakeLock();
+        const relock = async () => { if (document.visibilityState === 'visible') { lock?.release?.().catch(() => {}); lock = await wakeLock(); } };
+        document.addEventListener('visibilitychange', relock);
         const id = uid();
         try {
           const r = await exportTimeline(this.clips, {
@@ -616,12 +623,14 @@ export class Editor {
           s.close();
           this.exportDone(rec, r.downgraded);
         } catch (err) {
-          console.error(err);
+          if (err.name !== 'AbortError') console.error(err);
           s.locked = false;
           if (err.name === 'AbortError') { toast(t('exportCanceled')); s.close(); }
           else { $('eta').textContent = t('exportFailed') + ': ' + (err.name === 'QuotaExceededError' ? t('noSpace') : (err.message || err)); $('pct').textContent = '⚠'; b.closest('.sheet').querySelector('[data-a=cancel]').textContent = t('close'); b.closest('.sheet').querySelector('[data-a=cancel]').onclick = () => s.close(); }
         } finally {
+          document.removeEventListener('visibilitychange', relock);
           lock?.release?.().catch(() => {});
+          unbusy();
         }
       } else if (b.dataset.dl) { downloadExport(await db.get('exports', b.dataset.dl)); }
       else if (b.dataset.sh) { shareExport(await db.get('exports', b.dataset.sh)); }

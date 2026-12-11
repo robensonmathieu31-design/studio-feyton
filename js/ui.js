@@ -33,6 +33,18 @@ export const ICON_PLAY = '<svg viewBox="0 0 24 24"><path d="M7 4l13 8-13 8z"/></
 export const ICON_PAUSE = '<svg viewBox="0 0 24 24"><path d="M6 4h4v16H6zM14 4h4v16h-4z"/></svg>';
 export const LOGO = `<svg viewBox="0 0 48 48" aria-hidden="true"><defs><clipPath id="lg"><rect width="48" height="48" rx="12"/></clipPath></defs><g clip-path="url(#lg)"><rect width="48" height="24" fill="#2b59ff"/><rect y="24" width="48" height="24" fill="#e5233d"/><g fill="#0a0c12" opacity=".35">${[4,14,24,34,44].map(x=>`<rect x="${x-2}" y="3" width="4" height="4" rx="1"/><rect x="${x-2}" y="41" width="4" height="4" rx="1"/>`).join('')}</g><path d="M19 15l14 9-14 9z" fill="#fff"/></g></svg>`;
 
+// ---------- Busy state ----------
+// While an export or import runs, leaving the editor would hide its progress
+// (and could start a second export). The router checks this before navigating.
+let busy = null;
+export function setBusy(info) {
+  let release;
+  busy = { ...info, finished: new Promise(r => { release = r; }) };
+  const mine = busy;
+  return () => { if (busy === mine) busy = null; release(); };
+}
+export function getBusy() { return busy; }
+
 let toastTimer;
 export function toast(msg, ms = 2600) {
   const el = document.getElementById('toast');
