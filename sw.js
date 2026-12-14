@@ -1,9 +1,9 @@
 // Offline support: keeps a copy of the app's own files so it opens without internet.
 // Change VERSION whenever app files change, so phones download the new version.
-const VERSION = 'sf-v4';
+const VERSION = 'sf-v5';
 const FILES = [
   './', 'index.html', 'manifest.webmanifest', 'css/app.css',
-  'js/app.js', 'js/editor.js', 'js/ui.js', 'js/i18n.js', 'js/store.js', 'js/media.js', 'js/timeline.js', 'js/player.js', 'js/exporter.js', 'js/opfs-worker.js', 'js/audio-fill.js', 'js/schema.js',
+  'js/app.js', 'js/editor.js', 'js/editor-timeline.js', 'js/editor-media.js', 'js/editor-settings.js', 'js/editor-export.js', 'js/ui.js', 'js/i18n.js', 'js/store.js', 'js/media.js', 'js/timeline.js', 'js/player.js', 'js/exporter.js', 'js/opfs-worker.js', 'js/audio-fill.js', 'js/schema.js',
   'vendor/mediabunny.min.mjs', 'vendor/mediabunny-aac-encoder.min.mjs',
   'icons/icon-192.png', 'icons/icon-512.png', 'icons/maskable-512.png',
 ];
