@@ -1,0 +1,12 @@
+{ "id": "ep-mu", "seriesId": "ser-2", "season": 2, "number": 1, "title": "Mizik", "aspect": "16:9", "fit": "contain",
+  "futureEpisodeField": { "keep": true },
+  "timeline": { "version": 2, "futureTimelineField": [1, 2, 3],
+    "tracks": [
+      { "id": "v1", "kind": "video", "main": true, "futureTrackField": "x", "clips": [
+        { "id": "a", "mediaId": "m1", "in": 0, "out": 4, "start": 0, "speed": 2, "volume": 0.5, "effects": [{ "type": "blur", "amount": 3 }] },
+        { "id": "b", "mediaId": "m2", "in": 0, "out": 3, "start": 4, "futureClipField": { "deep": [true] } } ] },
+      { "id": "a1", "kind": "audio", "role": "music", "clips": [
+        { "id": "mu1", "mediaId": "m9", "in": 0, "out": 7, "start": 0, "volume": 0.6, "fadeIn": 1 } ] },
+      { "id": "a2", "kind": "audio", "role": "voice", "clips": [] } ],
+    "clips": [ { "id": "a", "mediaId": "m1", "in": 0, "out": 4 }, { "id": "b", "mediaId": "m2", "in": 0, "out": 3 } ] },
+  "duration": 7, "thumb": null, "createdAt": 1765000000000, "updatedAt": 1765000300000 }

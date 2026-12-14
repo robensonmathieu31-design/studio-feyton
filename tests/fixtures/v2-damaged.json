@@ -1,0 +1,10 @@
+{ "id": "ep-bad", "seriesId": "ser-2", "season": 2, "number": 2, "title": "Domaje", "aspect": "16:9", "fit": "contain",
+  "timeline": { "version": 2,
+    "tracks": [
+      { "id": "a1", "kind": "audio", "role": "music", "clips": [ { "id": "x", "mediaId": "m9", "in": 0, "out": 2 } ] },
+      { "id": "v1", "kind": "video", "main": true, "clips": [
+        { "id": "a", "mediaId": "m1", "in": 0, "out": 4, "start": 99 },
+        { "id": "a", "mediaId": "m2", "in": 1, "out": 2, "start": 0 },
+        { "id": "bad", "mediaId": "m2", "in": 5, "out": 1 } ] } ],
+    "clips": [] },
+  "duration": 5, "thumb": null, "createdAt": 1765000000000, "updatedAt": 1765000400000 }

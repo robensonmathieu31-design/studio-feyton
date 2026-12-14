@@ -1,0 +1,11 @@
+{ "id": "ep-v2", "seriesId": "ser-1", "season": 1, "number": 2, "title": "Lavi a", "aspect": "9:16", "fit": "cover",
+  "timeline": { "version": 2,
+    "tracks": [
+      { "id": "v1", "kind": "video", "main": true, "clips": [
+        { "id": "a", "mediaId": "m1", "in": 0, "out": 4, "start": 0 },
+        { "id": "b", "mediaId": "m2", "in": 1.5, "out": 7, "start": 4 } ] },
+      { "id": "a1", "kind": "audio", "role": "music", "clips": [] },
+      { "id": "a2", "kind": "audio", "role": "voice", "clips": [] } ],
+    "clips": [ { "id": "a", "mediaId": "m1", "in": 0, "out": 4 }, { "id": "b", "mediaId": "m2", "in": 1.5, "out": 7 } ] },
+  "timelineV1Backup": { "clips": [ { "id": "a", "mediaId": "m1", "in": 0, "out": 4 } ] },
+  "duration": 9.5, "thumb": null, "createdAt": 1765000000000, "updatedAt": 1765000200000 }

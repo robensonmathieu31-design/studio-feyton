@@ -1,0 +1,5 @@
+{ "id": "ep-v9", "seriesId": "ser-2", "season": 3, "number": 1, "title": "Fiti", "aspect": "16:9", "fit": "contain",
+  "timeline": { "version": 9, "newEngine": { "anything": true },
+    "tracks": [ { "id": "v1", "kind": "video", "main": true, "clips": [ { "id": "a", "mediaId": "m1", "in": 0, "out": 4, "start": 0, "keyframes": {} } ] } ],
+    "clips": [ { "id": "a", "mediaId": "m1", "in": 0, "out": 4 } ] },
+  "duration": 4, "thumb": null, "createdAt": 1765000000000, "updatedAt": 1765000500000 }

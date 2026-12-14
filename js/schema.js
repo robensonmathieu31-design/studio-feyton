@@ -119,14 +119,19 @@ export function normalize(tl) {
 
 export function mainTrack(tl) { return tl.tracks.find(t => t.main) || tl.tracks[0]; }
 
-// The main track as a Stage 1 clip list ({ id, mediaId, in, out }): what the editor,
-// preview and export use today.
-export function mainClips(tl) { return mainTrack(tl).clips.map(v1Clip); }
+// The main track as a clip list for the editor: { id, mediaId, in, out } plus any other
+// field a clip has (for example one added by a newer app version), so editing never
+// loses data. Only "start" is left out: on the main track it is recalculated.
+export function mainClips(tl) { return mainTrack(tl).clips.map(editClip); }
 
-// New timeline with the main track replaced by `clips` (Stage 1 list); other tracks kept.
+function editClip(c) { const { start, ...rest } = c; return rest; }
+
+// New timeline with the main track replaced by `clips`; other tracks kept.
+// Every field of every clip is kept (only "start" is recalculated); the Stage 1 copy
+// ("clips") keeps only the four Stage 1 fields, as before.
 export function withMainClips(tl, clips) {
   const main = mainTrack(tl);
-  const packed = packMain(clips.filter(validClip).map(v1Clip));
+  const packed = packMain(clips.filter(validClip).map(editClip));
   return {
     ...tl,
     version: TIMELINE_VERSION,

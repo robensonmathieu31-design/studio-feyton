@@ -1,0 +1,6 @@
+{ "id": "ep-s1", "seriesId": "ser-1", "season": 1, "number": 1, "title": "Sekrè a", "aspect": "16:9", "fit": "contain",
+  "timeline": { "clips": [
+    { "id": "a", "mediaId": "m1", "in": 2.33, "out": 5.01 },
+    { "id": "b", "mediaId": "m2", "in": 0, "out": 8 },
+    { "id": "c", "mediaId": "m1", "in": 0, "out": 6 } ] },
+  "duration": 16.68, "thumb": null, "createdAt": 1765000000000, "updatedAt": 1765000100000 }
