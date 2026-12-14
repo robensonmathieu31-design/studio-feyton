@@ -90,5 +90,14 @@ A ZIP with stored (not compressed) entries:
 - A backup needs space for the copy inside the app until it is downloaded and that copy removed.
 - Very large downloads (several GB) and the phone's file picker for `.feyton` files must be
   checked on the real phone.
-- The real ZIP64 path (> 4 GB) is tested with forced ZIP64 on small files (checked by Python);
-  a real 4 GB+ backup was not made here.
+- ZIP64: tested with forced ZIP64 on small files (unit tests) and with a real 4.3 GB file plus a
+  file stored after the 4 GB mark (`tests/zip64-big.mjs`, checked by Python; not in run-all,
+  needs ~9 GB of disk). A real 4 GB+ backup on a phone was not made.
+
+## Other checks run for 3A
+
+- 20-feature check of everything that worked before: 20/20.
+- 1080p exports 16:9 (1920x1080) and 9:16 (1080x1920): H.264 High + AAC 48 kHz stereo, 24.000 s,
+  720 frames, sound 440/880 Hz/silence where expected, picture and sound change together (0 ms).
+- App served under `/studio-feyton/` like GitHub Pages: e2e, backup (30/30), protect (10/10),
+  offline start: pass.

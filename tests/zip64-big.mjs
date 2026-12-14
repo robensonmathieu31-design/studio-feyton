@@ -1,7 +1,23 @@
 // Heavy test (not in run-all): a real ZIP64 archive with a 4.3 GB file, written and read
 // with the app's own zip.js, then checked with Python. Needs about 9 GB of free disk.
 // Run: node zip64-big.mjs [folder]
-import { openSync, writeSync, closeSync, ftruncateSync, openAsBlob, rmSync, statSync, mkdirSync } from 'node:fs';
+import { openSync, writeSync, readSync, closeSync, ftruncateSync, rmSync, statSync, mkdirSync } from 'node:fs';
+
+// Node's own openAsBlob() gets the size of files over 4 GB wrong (it keeps only 32 bits),
+// so this test reads the file through a small Blob-like object (size + slice + arrayBuffer),
+// which is all zip.js uses. In the browser, a real File is used.
+class FileBlob {
+  constructor(path, start = 0, end = statSync(path).size) { this.path = path; this.start = start; this.end = end; }
+  get size() { return this.end - this.start; }
+  slice(a = 0, b = this.size) { return new FileBlob(this.path, this.start + Math.max(0, a), this.start + Math.min(this.size, b)); }
+  async arrayBuffer() {
+    const buf = Buffer.alloc(this.size);
+    const fd = openSync(this.path, 'r');
+    try { let o = 0; while (o < buf.length) { const n = readSync(fd, buf, o, buf.length - o, this.start + o); if (!n) break; o += n; } } finally { closeSync(fd); }
+    return buf.buffer.slice(buf.byteOffset, buf.byteOffset + buf.length);
+  }
+}
+const openAsBlob = async (p) => new FileBlob(p);
 import { join } from 'node:path';
 import { execFileSync } from 'node:child_process';
 import { ZipWriter, readZip, entryBlob, hashBlob, sameHashes } from '../js/zip.js';
