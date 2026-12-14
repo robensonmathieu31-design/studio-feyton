@@ -152,3 +152,10 @@ button:focus-visible,input:focus-visible,select:focus-visible{outline:2px solid 
 @keyframes fade{from{opacity:0}}
 @media (prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important}}
 @media (min-width:900px){.sheet{border-radius:22px;margin-bottom:5vh}.overlay{align-items:center}}
+/* Settings screen (Part 3A) */
+.settings .li{background:var(--panel)}
+.settings .li .meta b{white-space:normal}
+.check{display:flex;align-items:center;gap:10px;padding:10px 2px;font-size:15px}
+.check input{width:22px;height:22px;accent-color:var(--blue);flex:none}
+.sheet h3{margin:0 0 10px;font-size:18px}
+.li .meta{min-width:0;overflow-wrap:anywhere}

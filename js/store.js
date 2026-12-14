@@ -53,6 +53,18 @@ export const db = {
   del: (store, id) => tx(store, 'readwrite', s => reqP(s.delete(id))),
 };
 
+// Writes records into several stores in ONE database transaction: either all are
+// saved, or none (used by backup restore). byStore = { series: [...], episodes: [...], ... }
+export async function putAllAtomic(byStore) {
+  const names = Object.keys(byStore).filter(n => STORES.includes(n) && byStore[n].length);
+  if (!names.length) return;
+  const d = await openDB();
+  const t = d.transaction(names, 'readwrite');
+  const done = new Promise((res, rej) => { t.oncomplete = res; t.onerror = () => rej(t.error); t.onabort = () => rej(t.error || new Error('aborted')); });
+  for (const n of names) for (const v of byStore[n]) t.objectStore(n).put(v);
+  await done;
+}
+
 export function uid() {
   return Date.now().toString(36) + Math.random().toString(36).slice(2, 8);
 }

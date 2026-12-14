@@ -69,6 +69,11 @@ export class MediaMethods {
         s.close(); this.goTo(at); toast('✓ ' + t('clipAdded'));
       } else if (b.dataset.rm) {
         const id = b.dataset.rm;
+        // Read-only (newer project or open in another tab): never remove files.
+        if (this.readOnly) { s.close(); return toast(t('readOnlyNoChange'), 6000); }
+        // Used on another track (music, voice…): not removed, whatever the main track holds.
+        const usedOther = (this.ep.timeline?.tracks || []).some(tr => !tr.main && (tr.clips || []).some(c => c.mediaId === id));
+        if (usedOther) { s.close(); return toast(t('mediaInUseOther'), 7000); }
         const used = this.clips.some(c => c.mediaId === id);
         s.close();
         if (!(await confirmDialog(used ? t('mediaInUse') : t('removeMedia') + '?', t('removeMedia')))) return;

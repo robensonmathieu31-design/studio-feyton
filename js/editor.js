@@ -7,6 +7,7 @@ import { importFile, forgetURL } from './media.js';
 import * as TL from './timeline.js';
 import { migrateEpisode, mainClips, withMainClips } from './schema.js';
 import { Player } from './player.js';
+import { lockEpisode } from './lock.js';
 import { exportTimeline } from './exporter.js';
 import { TimelineMethods } from './editor-timeline.js';
 import { MediaMethods } from './editor-media.js';
@@ -36,12 +37,25 @@ export class Editor {
     // Older projects (Stage 1) are upgraded to timeline version 2 when opened.
     // The upgrade keeps every clip and a backup of the old timeline (see schema.js).
     const mig = migrateEpisode(this.ep);
-    this.readOnly = mig.tooNew;
-    if (mig.changed) await db.put('episodes', this.ep);
-    this.clips = this.readOnly ? (this.ep.timeline?.clips || []) : mainClips(this.ep.timeline);
+    // Only one tab at a time may change an episode (see lock.js).
+    this.lock = await lockEpisode(this.epId, () => {
+      if (this.root.isConnected && this.lockedByOther) toast(t('lockFreed'), 10000);
+    });
+    this.lockedByOther = !this.lock.ok;
+    this.readOnly = mig.tooNew || this.lockedByOther;
+    if (mig.changed && !this.readOnly) await db.put('episodes', this.ep);
+    this.clips = mig.tooNew ? (this.ep.timeline?.clips || []) : mainClips(this.ep.timeline);
     this.clips = this.clips.filter(c => this.media[c.mediaId]);
     this.build();
-    if (this.readOnly) toast(t('tooNewProject'), 8000);
+    if (this.readOnly) this.showReadOnly();
+    if (mig.tooNew) toast(t('tooNewProject'), 8000);
+    else if (this.lockedByOther) toast(t('lockedProject'), 10000);
+  }
+
+  // Read-only: shown next to the title instead of "saved".
+  showReadOnly() {
+    this.$.save.textContent = '🔒 ' + t('readOnly');
+    this.$.save.classList.remove('ok');
   }
 
   // ---------- layout ----------
@@ -118,6 +132,7 @@ export class Editor {
   async destroy() {
     this.player?.pause();
     await this.saveNow();
+    this.lock?.release();
     for (const fn of this._cleanups) fn();
     for (const el of this.player?.els || []) { el.removeAttribute('src'); el.load(); el.remove(); }
     for (const id in this.media) forgetURL(id);
@@ -286,6 +301,7 @@ export class Editor {
   }
 
   scheduleSave() {
+    if (this.readOnly) return this.showReadOnly();
     this.$.save.textContent = t('saving');
     this.$.save.classList.remove('ok');
     clearTimeout(this._saveT);

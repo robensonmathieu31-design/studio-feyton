@@ -6,6 +6,9 @@ import { fmtTime } from './timeline.js';
 import { Editor, removeExport } from './editor.js';
 import { emptyTimeline } from './schema.js';
 import { checkSupport } from './exporter.js';
+import { renderSettings } from './settings-screen.js';
+import { cleanupBackupLeftovers } from './backup.js';
+import { ifFilesFree } from './lock.js';
 
 const $app = document.getElementById('app');
 let current = null; // active screen object with optional destroy()
@@ -23,6 +26,7 @@ async function route() {
   try {
     if (parts[0] === 'series' && parts[1]) current = await renderSeries(parts[1]);
     else if (parts[0] === 'ep' && parts[1]) { current = new Editor($app, parts[1]); await current.init(); }
+    else if (parts[0] === 'settings') current = await renderSettings($app, { go, langSwitch, wireLang, openStorage });
     else current = await renderHome();
   } catch (e) {
     console.error(e);
@@ -73,6 +77,7 @@ async function renderHome() {
     <div class="brand">${LOGO}<div><div class="name">STUDIO <b>FEYTON</b></div><span class="tag">${esc(t('appTagline'))}</span></div></div>
     ${langSwitch()}
     <button class="icon-btn" data-act="help" aria-label="${esc(t('help'))}">${icon('help')}</button>
+    <button class="icon-btn" data-act="settings" aria-label="${esc(t('settings'))}">${icon('gear')}</button>
   </header>
   <main class="scroll-page">
     ${supported ? '' : `<div class="warn">${esc(t('browserUnsupported'))}</div>`}
@@ -96,6 +101,7 @@ async function renderHome() {
 
   wireLang($app);
   $app.querySelector('[data-act=help]').onclick = showHelp;
+  $app.querySelector('[data-act=settings]').onclick = () => go('#/settings');
   $app.querySelector('[data-act=storage]').onclick = openStorage;
   $app.querySelectorAll('[data-series]').forEach(b => b.onclick = () => go('#/series/' + b.dataset.series));
   const inst = $app.querySelector('[data-act=install]');
@@ -201,7 +207,8 @@ if ('serviceWorker' in navigator && (location.protocol === 'https:' || location.
 }
 route();
 // Free space taken by unfinished imports/exports from an earlier session.
-setTimeout(() => cleanupOrphans(), 3000);
+// Skipped while a backup restore is writing files in another tab (see lock.js).
+setTimeout(() => { ifFilesFree(() => cleanupOrphans()); cleanupBackupLeftovers(); }, 3000);
 
 // ---------- Storage screen: what uses space, protection, free space ----------
 async function openStorage() {
