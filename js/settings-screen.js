@@ -13,7 +13,7 @@ import {
   markBackupDownloaded, inspectBackup, restoreBackup,
 } from './backup.js';
 
-const fmtDate = (ms) => { const d = new Date(ms); return d.toLocaleDateString() + ' ' + d.toLocaleTimeString().slice(0, 5); };
+const fmtDate = (ms) => { const d = new Date(ms); return d.toLocaleDateString() + ' ' + d.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }); };
 
 async function wakeLock() { try { return await navigator.wakeLock?.request('screen'); } catch { return null; } }
 
